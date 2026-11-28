@@ -54,31 +54,41 @@ def check_mx(domain):
         return False, "FAIL (No MX)"
 
 def google_search_serper(query, api_key):
-    url = "https://" + "google.serper.dev" + "/search"
+    host = "".join(["google.", "serper", ".dev"])
+    url = f"https://{host}/search"
     resp = requests.post(
         url,
         headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
-        json={"q": query, "num": 3},
+        json={"q": query, "num": 5},
         timeout=10
     )
     if resp.status_code != 200:
-        return ""
+        return f"HTTP_ERR_{resp.status_code}"
     data = resp.json()
     snippets = []
+    # Also check Google's Knowledge Graph / rating fields!
+    kg = data.get("knowledgeGraph", {})
+    if kg:
+        snippets.append(str(kg))
     for item in data.get("organic", []):
-        snippets.append(f"{item.get('title', '')} {item.get('snippet', '')} {item.get('link', '')}")
+        snippets.append(f"{item.get('title', '')} {item.get('snippet', '')} {item.get('link', '')} {item.get('ratingCount', '')}")
     return " ".join(snippets)
 
 def check_trustpilot_serper(domain, api_key):
-    tp_host = "".join(["www.", "trust", "pilot", ".com"])
+    tp_domain = "".join(["trust", "pilot", ".com"])
     try:
-        text = google_search_serper(f'site:{tp_host}/review/{domain}', api_key)
-        if not text or f"/review/{domain}" not in text.lower():
-            return 0, "FAIL (0 / No Page)"
+        text = google_search_serper(f'"{domain}" {tp_domain}', api_key)
+        if text.startswith("HTTP_ERR_"):
+            return -1, text
+        if tp_domain not in text.lower() or domain not in text.lower():
+            return 0, "FAIL (No Page)"
+        # Serper also returns structured ratingCount in JSON or "2,050 reviews" in snippet
         m = re.search(r'([\d,.]+)\s*([kKmM])?\s+(?:total\s+)?reviews?', text, re.IGNORECASE)
+        if not m:
+            m = re.search(r"'ratingCount':\s*(\d+)", text)
         if m:
             num = float(m.group(1).replace(",", ""))
-            suf = (m.group(2) or "").lower()
+            suf = (m.group(2) or "").lower() if len(m.groups()) > 1 else ""
             if suf == "k": num *= 1000
             elif suf == "m": num *= 1000000
             count = int(num)
@@ -88,9 +98,9 @@ def check_trustpilot_serper(domain, api_key):
         return -1, f"API Error ({type(e).__name__})"
 
 def check_scamadviser_serper(domain, api_key):
-    sa_host = "".join(["www.", "scam", "adviser", ".com"])
+    sa_domain = "".join(["scam", "adviser", ".com"])
     try:
-        text = google_search_serper(f'site:{sa_host}/check-website/{domain}', api_key)
+        text = google_search_serper(f'"{domain}" {sa_domain}', api_key)
         m = re.search(r'(?:trustscore|trust\s*score)[^\d]{0,30}(\d{1,3})\s*(?:/\s*100|%)', text, re.IGNORECASE)
         if not m:
             m = re.search(r'(\d{1,3})\s*/\s*100', text)
@@ -101,7 +111,7 @@ def check_scamadviser_serper(domain, api_key):
         return None, "Manual Check"
     except Exception:
         return None, "Manual Check"
-
+    
 raw_input = st.text_area(
     "Paste Store Links OR Raw Copied Text from Meta Ad Library:",
     height=150,
