@@ -172,7 +172,7 @@ if st.button("🚀 Find Qualified Store Links", type="primary"):
         progress = st.progress(0)
         status_text = st.empty()
 
-                for idx, domain in enumerate(domains):
+        for idx, domain in enumerate(domains):
             status_text.text(f"Checking ({idx+1}/{len(domains)}): {domain}...")
             is_shopify = check_shopify(domain)
             if not is_shopify:
