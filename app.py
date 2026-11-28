@@ -120,11 +120,20 @@ def check_trustpilot_serper(domain, api_key):
 
 
 
-@st.cache_data(ttl=86400)
+@st.cache_data(ttl=86400, show_spinner=False)
 def check_scamadviser_serper(domain, api_key):
     sa_domain = "".join(["scam", "adviser", ".com"])
+    host = "".join(["google.", "serper", ".dev"])
     try:
-        text = google_search_serper(f'{domain} {sa_domain}', api_key)
+        resp = requests.post(
+            f"https://{host}/search",
+            headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
+            data=json.dumps({"q": f"{domain} {sa_domain} trustscore", "num": 3}),
+            timeout=10
+        )
+        if resp.status_code != 200:
+            return None, "Manual Check"
+        text = " ".join([f"{i.get('title','')} {i.get('snippet','')}" for i in resp.json().get("organic", [])])
         m = re.search(r'(?:trustscore|trust\s*score)[^\d]{0,30}(\d{1,3})\s*(?:/\s*100|%)', text, re.IGNORECASE)
         if not m:
             m = re.search(r'(\d{1,3})\s*/\s*100', text)
@@ -135,6 +144,7 @@ def check_scamadviser_serper(domain, api_key):
         return None, "Manual Check"
     except Exception:
         return None, "Manual Check"
+
     
 raw_input = st.text_area(
     "Paste Store Links OR Raw Copied Text from Meta Ad Library:",
@@ -162,17 +172,31 @@ if st.button("🚀 Find Qualified Store Links", type="primary"):
         progress = st.progress(0)
         status_text = st.empty()
 
-        for idx, domain in enumerate(domains):
+                for idx, domain in enumerate(domains):
             status_text.text(f"Checking ({idx+1}/{len(domains)}): {domain}...")
             is_shopify = check_shopify(domain)
             if not is_shopify:
                 progress.progress((idx + 1) / len(domains))
                 continue
 
+            # Free check first (0 Serper credits!)
             mx_pass, mx_label = check_mx(domain)
-            tp_count, tp_raw_label = check_trustpilot_serper(domain, serper_key)
-            sa_score, sa_label = check_scamadviser_serper(domain, serper_key)
+            if not mx_pass:
+                results.append({
+                    "Website Link": f"https://{domain}",
+                    "Overall": "❌ FAIL",
+                    "Shopify": "Yes",
+                    "ScamAdviser (85%+)": "Skipped (Saved Credit)",
+                    "MX (Google/MS)": mx_label,
+                    f"Trustpilot ({min_rev}-{max_rev})": "Skipped (Saved Credit)",
+                    "ScamAdviser URL": f"https://www.{'scam'}{'adviser'}.com/check-website/{domain}",
+                    "Trustpilot URL": f"https://www.{'trust'}{'pilot'}.com/review/{domain}"
+                })
+                progress.progress((idx + 1) / len(domains))
+                continue
 
+            # 1 credit: Check Trustpilot only if MX passed
+            tp_count, tp_raw_label = check_trustpilot_serper(domain, serper_key)
             if tp_count == -1:
                 tp_ok = False
                 tp_label = tp_raw_label
@@ -182,6 +206,12 @@ if st.button("🚀 Find Qualified Store Links", type="primary"):
             else:
                 tp_ok = False
                 tp_label = f"FAIL ({tp_count})"
+
+            # 1 credit: Check ScamAdviser ONLY if Trustpilot passed!
+            if tp_ok:
+                sa_score, sa_label = check_scamadviser_serper(domain, serper_key)
+            else:
+                sa_score, sa_label = None, "Skipped (Saved Credit)"
 
             sa_ok = (sa_score is not None and sa_score >= 85) or (sa_score is None)
             overall_pass = is_shopify and sa_ok and mx_pass and tp_ok
