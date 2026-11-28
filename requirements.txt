@@ -1,0 +1,5 @@
+streamlit
+dnspython
+curl_cffi
+beautifulsoup4
+pandas
