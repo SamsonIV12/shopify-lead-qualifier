@@ -9,7 +9,7 @@ st.set_page_config(page_title="D2C Shopify Lead Qualifier", layout="wide")
 st.title("🎯 Cloud D2C Shopify Lead Qualifier")
 st.write("Paste URLs—or copy/paste raw text straight from Meta Ad Library. Powered by Google Search API.")
 
-serper_key = st.text_input("🔑 Paste Your Free Serper.dev API Key (from serper.dev):", type="password")
+serper_key = st.text_input("🔑 Paste Your Free Serper.dev API Key (from serper.dev):", type="password").strip()
 
 def extract_unique_domains(raw_text):
     found = re.findall(r'(?:https?://)?(?:www\.)?([a-zA-Z0-9-]+\.[a-zA-Z]{2,}(?:\.[a-zA-Z]{2,})?)', raw_text.lower())
