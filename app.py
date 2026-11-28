@@ -3,6 +3,7 @@ import dns.resolver
 from curl_cffi import requests
 import pandas as pd
 import re
+import json
 
 st.set_page_config(page_title="D2C Shopify Lead Qualifier", layout="wide")
 st.title("🎯 Cloud D2C Shopify Lead Qualifier")
@@ -59,20 +60,20 @@ def google_search_serper(query, api_key):
     resp = requests.post(
         url,
         headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
-        json={"q": query, "num": 5},
+        data=json.dumps({"q": query, "num": 5}),
         timeout=10
     )
     if resp.status_code != 200:
         return f"HTTP_ERR_{resp.status_code}"
     data = resp.json()
     snippets = []
-    # Also check Google's Knowledge Graph / rating fields!
     kg = data.get("knowledgeGraph", {})
     if kg:
         snippets.append(str(kg))
     for item in data.get("organic", []):
         snippets.append(f"{item.get('title', '')} {item.get('snippet', '')} {item.get('link', '')} {item.get('ratingCount', '')}")
     return " ".join(snippets)
+
 
 def check_trustpilot_serper(domain, api_key):
     tp_domain = "".join(["trust", "pilot", ".com"])
