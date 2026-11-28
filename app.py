@@ -57,7 +57,6 @@ def check_mx(domain):
         return False, "FAIL (No MX)"
 
 def check_trustpilot(domain):
-    def check_trustpilot(domain):
     tp_host = "".join(["www.", "trust", "pilot", ".com"])
     url = f"https://{tp_host}/review/{domain}"
     # 1. Try direct fetch first
