@@ -64,7 +64,8 @@ def google_search_serper(query, api_key):
         timeout=10
     )
     if resp.status_code != 200:
-        return f"HTTP_ERR_{resp.status_code}"
+        return f"HTTP_ERR_{resp.status_code}: {resp.text[:80]}"
+
     data = resp.json()
     snippets = []
     kg = data.get("knowledgeGraph", {})
