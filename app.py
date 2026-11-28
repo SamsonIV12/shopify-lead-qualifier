@@ -88,10 +88,10 @@ def check_trustpilot_serper(domain, api_key):
         )
         if resp.status_code != 200:
             return -1, f"HTTP_ERR_{resp.status_code}"
+        brand = domain.split(".")[0]
         for item in resp.json().get("organic", []):
             link = item.get("link", "").lower()
-            if f"/review/{domain}" in link:
-                # Use Google's exact ratingCount field first, or snippet text
+            if tp_domain in link and "/review/" in link and brand in link:
                 if item.get("ratingCount"):
                     count = int(item["ratingCount"])
                     return count, f"{count} reviews"
@@ -104,6 +104,7 @@ def check_trustpilot_serper(domain, api_key):
                     elif suf == "m": num *= 1000000
                     count = int(num)
                     return count, f"{count} reviews"
+
         return 0, "FAIL (0 / No Page)"
     except Exception as e:
         return -1, f"API Error ({type(e).__name__})"
