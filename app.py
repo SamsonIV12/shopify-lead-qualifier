@@ -1,3 +1,4 @@
+from duckduckgo_search import DDGS
 import streamlit as st
 import dns.resolver
 from curl_cffi import requests
@@ -56,46 +57,42 @@ def check_mx(domain):
         return False, "FAIL (No MX)"
 
 def check_trustpilot(domain):
+    def check_trustpilot(domain):
     tp_host = "".join(["www.", "trust", "pilot", ".com"])
     url = f"https://{tp_host}/review/{domain}"
+    # 1. Try direct fetch first
     try:
-        time.sleep(random.uniform(0.4, 0.9))
-        resp = requests.get(url, impersonate="chrome", timeout=12)
+        resp = requests.get(url, impersonate="chrome", timeout=10)
         if resp.status_code == 404:
             return 0, "FAIL (No Page)"
-        if resp.status_code != 200:
-            return -1, f"Blocked (HTTP {resp.status_code})"
-
-        soup = BeautifulSoup(resp.text, "html.parser")
-        review_count = 0
-        for script in soup.find_all("script", type="application/ld+json"):
-            try:
-                data = json.loads(script.string)
-                items = data if isinstance(data, list) else data.get("@graph", [data])
-                for item in items:
-                    if "aggregateRating" in item:
-                        review_count = int(item["aggregateRating"].get("reviewCount", 0))
-                        break
-            except Exception:
-                continue
-
-        if review_count == 0:
+        if resp.status_code == 200:
             match = re.search(r'"reviewCount"\s*:\s*"?(\d+)"?', resp.text)
             if match:
-                review_count = int(match.group(1))
+                count = int(match.group(1))
+                return count, f"{count} reviews"
+    except Exception:
+        pass
 
-        if review_count == 0:
-            text_match = re.search(r'([\d,.]+)\s*([kKmM])?\s+(?:total\s+)?reviews?', resp.text, re.IGNORECASE)
-            if text_match:
-                num = float(text_match.group(1).replace(",", ""))
-                suf = (text_match.group(2) or "").lower()
+    # 2. Cloud Search Fallback (bypasses HTTP 403 completely on US cloud servers)
+    try:
+        with DDGS() as ddgs:
+            results = list(ddgs.text(f'site:{tp_host}/review/{domain}', max_results=3))
+            combined = " ".join([r.get("title", "") + " " + r.get("body", "") for r in results])
+            if not combined.strip() or f"/review/{domain}" not in combined.lower():
+                return 0, "FAIL (0 / No Page)"
+            m = re.search(r'([\d,.]+)\s*([kKmM])?\s+(?:total\s+)?reviews?', combined, re.IGNORECASE)
+            if m:
+                num = float(m.group(1).replace(",", ""))
+                suf = (m.group(2) or "").lower()
                 if suf == "k": num *= 1000
                 elif suf == "m": num *= 1000000
-                review_count = int(num)
-
-        return review_count, f"{review_count} reviews"
+                count = int(num)
+                return count, f"{count} reviews"
     except Exception as e:
-        return -1, f"Error ({type(e).__name__})"
+        return -1, f"Search Err ({type(e).__name__})"
+
+    return 0, "FAIL (0)"
+
 
 def check_scamadviser(domain):
     sa_host = "".join(["www.", "scam", "adviser", ".com"])
