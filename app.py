@@ -78,26 +78,36 @@ def google_search_serper(query, api_key):
 
 def check_trustpilot_serper(domain, api_key):
     tp_domain = "".join(["trust", "pilot", ".com"])
+    host = "".join(["google.", "serper", ".dev"])
     try:
-        text = google_search_serper(f'{domain} {tp_domain}', api_key)
-        if text.startswith("HTTP_ERR_"):
-            return -1, text
-        if tp_domain not in text.lower() or domain not in text.lower():
-            return 0, "FAIL (No Page)"
-        # Serper also returns structured ratingCount in JSON or "2,050 reviews" in snippet
-        m = re.search(r'([\d,.]+)\s*([kKmM])?\s+(?:total\s+)?reviews?', text, re.IGNORECASE)
-        if not m:
-            m = re.search(r"'ratingCount':\s*(\d+)", text)
-        if m:
-            num = float(m.group(1).replace(",", ""))
-            suf = (m.group(2) or "").lower() if len(m.groups()) > 1 else ""
-            if suf == "k": num *= 1000
-            elif suf == "m": num *= 1000000
-            count = int(num)
-            return count, f"{count} reviews"
-        return 0, "FAIL (0)"
+        resp = requests.post(
+            f"https://{host}/search",
+            headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
+            data=json.dumps({"q": f"{domain} {tp_domain} reviews", "num": 5}),
+            timeout=10
+        )
+        if resp.status_code != 200:
+            return -1, f"HTTP_ERR_{resp.status_code}"
+        for item in resp.json().get("organic", []):
+            link = item.get("link", "").lower()
+            if f"/review/{domain}" in link:
+                # Use Google's exact ratingCount field first, or snippet text
+                if item.get("ratingCount"):
+                    count = int(item["ratingCount"])
+                    return count, f"{count} reviews"
+                blob = f"{item.get('title', '')} {item.get('snippet', '')}"
+                m = re.search(r'([\d,.]+)\s*([kKmM])?\s+(?:total\s+)?reviews?', blob, re.IGNORECASE)
+                if m:
+                    num = float(m.group(1).replace(",", ""))
+                    suf = (m.group(2) or "").lower()
+                    if suf == "k": num *= 1000
+                    elif suf == "m": num *= 1000000
+                    count = int(num)
+                    return count, f"{count} reviews"
+        return 0, "FAIL (0 / No Page)"
     except Exception as e:
         return -1, f"API Error ({type(e).__name__})"
+
 
 def check_scamadviser_serper(domain, api_key):
     sa_domain = "".join(["scam", "adviser", ".com"])
