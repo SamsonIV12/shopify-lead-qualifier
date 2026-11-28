@@ -3,3 +3,5 @@ dnspython
 curl_cffi
 beautifulsoup4
 pandas
+duckduckgo-search
+
