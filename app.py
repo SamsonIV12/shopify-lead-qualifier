@@ -97,7 +97,8 @@ def check_trustpilot_serper(domain, api_key):
         if status != 200:
             _cached_tp_search.clear()
             return -1, f"HTTP_ERR_{status}"
-        brand = domain.split(".")
+        brand = domain.split(".")[0]
+
         for item in data.get("organic", []):
             link = item.get("link", "").lower()
             if tp_domain in link and "/review/" in link and brand in link:
