@@ -1,17 +1,14 @@
-from duckduckgo_search import DDGS
 import streamlit as st
 import dns.resolver
 from curl_cffi import requests
-from bs4 import BeautifulSoup
 import pandas as pd
 import re
-import json
-import time
-import random
 
 st.set_page_config(page_title="D2C Shopify Lead Qualifier", layout="wide")
 st.title("🎯 Cloud D2C Shopify Lead Qualifier")
-st.write("Paste URLs—or copy/paste raw text straight from Meta Ad Library. Duplicates are removed automatically.")
+st.write("Paste URLs—or copy/paste raw text straight from Meta Ad Library. Powered by Google Search API.")
+
+serper_key = st.text_input("🔑 Paste Your Free Serper.dev API Key (from serper.dev):", type="password")
 
 def extract_unique_domains(raw_text):
     found = re.findall(r'(?:https?://)?(?:www\.)?([a-zA-Z0-9-]+\.[a-zA-Z]{2,}(?:\.[a-zA-Z]{2,})?)', raw_text.lower())
@@ -56,53 +53,47 @@ def check_mx(domain):
     except Exception:
         return False, "FAIL (No MX)"
 
-def check_trustpilot(domain):
+def google_search_serper(query, api_key):
+    url = "https://" + "google.serper.dev" + "/search"
+    resp = requests.post(
+        url,
+        headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
+        json={"q": query, "num": 3},
+        timeout=10
+    )
+    if resp.status_code != 200:
+        return ""
+    data = resp.json()
+    snippets = []
+    for item in data.get("organic", []):
+        snippets.append(f"{item.get('title', '')} {item.get('snippet', '')} {item.get('link', '')}")
+    return " ".join(snippets)
+
+def check_trustpilot_serper(domain, api_key):
     tp_host = "".join(["www.", "trust", "pilot", ".com"])
-    url = f"https://{tp_host}/review/{domain}"
-    # 1. Try direct fetch first
     try:
-        resp = requests.get(url, impersonate="chrome", timeout=10)
-        if resp.status_code == 404:
-            return 0, "FAIL (No Page)"
-        if resp.status_code == 200:
-            match = re.search(r'"reviewCount"\s*:\s*"?(\d+)"?', resp.text)
-            if match:
-                count = int(match.group(1))
-                return count, f"{count} reviews"
-    except Exception:
-        pass
-
-    # 2. Cloud Search Fallback (bypasses HTTP 403 completely on US cloud servers)
-        # 2. Cloud Search Fallback (bypasses HTTP 403 completely on US cloud servers)
-    try:
-        with DDGS() as ddgs:
-            results = list(ddgs.text(f'"{domain}" trustpilot reviews', max_results=4))
-            combined = " ".join([r.get("title", "") + " " + r.get("body", "") + " " + r.get("href", "") for r in results])
-            if not combined.strip() or domain not in combined.lower():
-                return 0, "FAIL (0 / No Page)"
-            m = re.search(r'([\d,.]+)\s*([kKmM])?\s+(?:total\s+)?reviews?', combined, re.IGNORECASE)
-            if m:
-                num = float(m.group(1).replace(",", ""))
-                suf = (m.group(2) or "").lower()
-                if suf == "k": num *= 1000
-                elif suf == "m": num *= 1000000
-                count = int(num)
-                return count, f"{count} reviews"
+        text = google_search_serper(f'site:{tp_host}/review/{domain}', api_key)
+        if not text or f"/review/{domain}" not in text.lower():
+            return 0, "FAIL (0 / No Page)"
+        m = re.search(r'([\d,.]+)\s*([kKmM])?\s+(?:total\s+)?reviews?', text, re.IGNORECASE)
+        if m:
+            num = float(m.group(1).replace(",", ""))
+            suf = (m.group(2) or "").lower()
+            if suf == "k": num *= 1000
+            elif suf == "m": num *= 1000000
+            count = int(num)
+            return count, f"{count} reviews"
+        return 0, "FAIL (0)"
     except Exception as e:
-        return -1, f"Search Err ({type(e).__name__})"
+        return -1, f"API Error ({type(e).__name__})"
 
-
-
-def check_scamadviser(domain):
+def check_scamadviser_serper(domain, api_key):
     sa_host = "".join(["www.", "scam", "adviser", ".com"])
-    url = f"https://{sa_host}/check-website/{domain}"
     try:
-        resp = requests.get(url, impersonate="chrome", timeout=12)
-        if resp.status_code != 200:
-            return None, "Manual Check"
-        m = re.search(r'Why does\s+' + re.escape(domain) + r'.*?Trust\s*Score\s+(\d{1,3})', resp.text, re.IGNORECASE | re.DOTALL)
+        text = google_search_serper(f'site:{sa_host}/check-website/{domain}', api_key)
+        m = re.search(r'(?:trustscore|trust\s*score)[^\d]{0,30}(\d{1,3})\s*(?:/\s*100|%)', text, re.IGNORECASE)
         if not m:
-            m = re.search(r'"trustscore"\s*:\s*(\d{1,3})', resp.text, re.IGNORECASE)
+            m = re.search(r'(\d{1,3})\s*/\s*100', text)
         if m:
             val = int(m.group(1))
             if 0 <= val <= 100:
@@ -127,10 +118,12 @@ with col3:
 
 if st.button("🚀 Find Qualified Store Links", type="primary"):
     domains = extract_unique_domains(raw_input)
-    if not domains:
+    if not serper_key:
+        st.error("Please paste your free Serper.dev API key at the top first.")
+    elif not domains:
         st.warning("No website domains found in your pasted text.")
     else:
-        st.info(f"Found {len(domains)} unique websites. Checking on cloud server...")
+        st.info(f"Found {len(domains)} unique websites. Checking via Google Search API...")
         results = []
         progress = st.progress(0)
         status_text = st.empty()
@@ -143,8 +136,8 @@ if st.button("🚀 Find Qualified Store Links", type="primary"):
                 continue
 
             mx_pass, mx_label = check_mx(domain)
-            tp_count, tp_raw_label = check_trustpilot(domain)
-            sa_score, sa_label = check_scamadviser(domain)
+            tp_count, tp_raw_label = check_trustpilot_serper(domain, serper_key)
+            sa_score, sa_label = check_scamadviser_serper(domain, serper_key)
 
             if tp_count == -1:
                 tp_ok = False
