@@ -78,21 +78,27 @@ def google_search_serper(query, api_key):
     return " ".join(snippets)
 
 
-@st.cache_data(ttl=86400)
-def check_trustpilot_serper(domain, api_key):
+@st.cache_data(ttl=86400, show_spinner=False)
+def _cached_tp_search(domain, api_key):
     tp_domain = "".join(["trust", "pilot", ".com"])
     host = "".join(["google.", "serper", ".dev"])
+    resp = requests.post(
+        f"https://{host}/search",
+        headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
+        data=json.dumps({"q": f"{domain} {tp_domain} reviews", "num": 5}),
+        timeout=15
+    )
+    return resp.status_code, resp.json() if resp.status_code == 200 else {}
+
+def check_trustpilot_serper(domain, api_key):
+    tp_domain = "".join(["trust", "pilot", ".com"])
     try:
-        resp = requests.post(
-            f"https://{host}/search",
-            headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
-            data=json.dumps({"q": f"{domain} {tp_domain} reviews", "num": 5}),
-            timeout=10
-        )
-        if resp.status_code != 200:
-            return -1, f"HTTP_ERR_{resp.status_code}"
-        brand = domain.split(".")[0]
-        for item in resp.json().get("organic", []):
+        status, data = _cached_tp_search(domain, api_key)
+        if status != 200:
+            _cached_tp_search.clear()
+            return -1, f"HTTP_ERR_{status}"
+        brand = domain.split(".")
+        for item in data.get("organic", []):
             link = item.get("link", "").lower()
             if tp_domain in link and "/review/" in link and brand in link:
                 if item.get("ratingCount"):
@@ -107,10 +113,10 @@ def check_trustpilot_serper(domain, api_key):
                     elif suf == "m": num *= 1000000
                     count = int(num)
                     return count, f"{count} reviews"
-
         return 0, "FAIL (0 / No Page)"
     except Exception as e:
         return -1, f"API Error ({type(e).__name__})"
+
 
 
 @st.cache_data(ttl=86400)
