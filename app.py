@@ -73,11 +73,12 @@ def check_trustpilot(domain):
         pass
 
     # 2. Cloud Search Fallback (bypasses HTTP 403 completely on US cloud servers)
+        # 2. Cloud Search Fallback (bypasses HTTP 403 completely on US cloud servers)
     try:
         with DDGS() as ddgs:
-            results = list(ddgs.text(f'site:{tp_host}/review/{domain}', max_results=3))
-            combined = " ".join([r.get("title", "") + " " + r.get("body", "") for r in results])
-            if not combined.strip() or f"/review/{domain}" not in combined.lower():
+            results = list(ddgs.text(f'"{domain}" trustpilot reviews', max_results=4))
+            combined = " ".join([r.get("title", "") + " " + r.get("body", "") + " " + r.get("href", "") for r in results])
+            if not combined.strip() or domain not in combined.lower():
                 return 0, "FAIL (0 / No Page)"
             m = re.search(r'([\d,.]+)\s*([kKmM])?\s+(?:total\s+)?reviews?', combined, re.IGNORECASE)
             if m:
@@ -90,7 +91,6 @@ def check_trustpilot(domain):
     except Exception as e:
         return -1, f"Search Err ({type(e).__name__})"
 
-    return 0, "FAIL (0)"
 
 
 def check_scamadviser(domain):
