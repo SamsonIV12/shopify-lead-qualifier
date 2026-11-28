@@ -79,7 +79,7 @@ def google_search_serper(query, api_key):
 def check_trustpilot_serper(domain, api_key):
     tp_domain = "".join(["trust", "pilot", ".com"])
     try:
-        text = google_search_serper(f'"{domain}" {tp_domain}', api_key)
+        text = google_search_serper(f'{domain} {tp_domain}', api_key)
         if text.startswith("HTTP_ERR_"):
             return -1, text
         if tp_domain not in text.lower() or domain not in text.lower():
@@ -102,7 +102,7 @@ def check_trustpilot_serper(domain, api_key):
 def check_scamadviser_serper(domain, api_key):
     sa_domain = "".join(["scam", "adviser", ".com"])
     try:
-        text = google_search_serper(f'"{domain}" {sa_domain}', api_key)
+        text = google_search_serper(f'{domain} {sa_domain}', api_key)
         m = re.search(r'(?:trustscore|trust\s*score)[^\d]{0,30}(\d{1,3})\s*(?:/\s*100|%)', text, re.IGNORECASE)
         if not m:
             m = re.search(r'(\d{1,3})\s*/\s*100', text)
