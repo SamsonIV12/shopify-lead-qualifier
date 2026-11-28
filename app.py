@@ -27,9 +27,10 @@ def extract_unique_domains(raw_text):
                 unique_domains.append(d)
     return unique_domains
 
+@st.cache_data(ttl=86400)
 def check_shopify(domain):
     try:
-        resp = requests.get(f"https://{domain}", impersonate="chrome", timeout=10, allow_redirects=True)
+        resp = requests.get(f"https://{domain}", impersonate="chrome", timeout=30, allow_redirects=True)
         html = resp.text.lower()
         server_header = str(resp.headers).lower()
         if "cdn." + "shopify.com" in html or "shopify.theme" in html or "shopify" in server_header:
@@ -41,6 +42,7 @@ def check_shopify(domain):
     except Exception:
         return False
 
+@st.cache_data(ttl=86400)
 def check_mx(domain):
     try:
         records = dns.resolver.resolve(domain, 'MX')
@@ -76,6 +78,7 @@ def google_search_serper(query, api_key):
     return " ".join(snippets)
 
 
+@st.cache_data(ttl=86400)
 def check_trustpilot_serper(domain, api_key):
     tp_domain = "".join(["trust", "pilot", ".com"])
     host = "".join(["google.", "serper", ".dev"])
@@ -110,6 +113,7 @@ def check_trustpilot_serper(domain, api_key):
         return -1, f"API Error ({type(e).__name__})"
 
 
+@st.cache_data(ttl=86400)
 def check_scamadviser_serper(domain, api_key):
     sa_domain = "".join(["scam", "adviser", ".com"])
     try:
